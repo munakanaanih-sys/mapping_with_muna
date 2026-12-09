@@ -659,6 +659,7 @@ const XL = {
     rtl:true,
     shGuide:'تعليمات', shExam:'تحليل الامتحان', shSummary:'ملخص النتائج', shAll:'تحليل جميع الصفوف', shBands:'المجالات',
     title:'رصد علامات المسح الصفي', teacher:'المعلم/ة', grade:'الصف', date:'التاريخ', subject:'المادة', classLbl:'الصف',
+    sumTag:'مجموع', partsLbl:'البنود', qLevelTitle:'تحليل على مستوى السؤال (مجموع البنود)',
     section:'القسم', qNum:'رقم السؤال', bloom:'مهارة بلوم', topic:'موضوع السؤال', max:'العلامة القصوى',
     num:'#', student:'اسم الطالب', total:'المجموع', pct:'النسبة %', level:'المستوى',
     qAvgPct:'معدل السؤال (من 100)', qAvgPts:'معدل العلامة',
@@ -688,6 +689,7 @@ const XL = {
     rtl:true,
     shGuide:'הוראות', shExam:'ניתוח המבחן', shSummary:'סיכום תוצאות', shAll:'ניתוח כל הכיתות', shBands:'טווחים',
     title:'הזנת ציוני מבדק כיתתי', teacher:'מורה', grade:'כיתה', date:'תאריך', subject:'מקצוע', classLbl:'כיתה',
+    sumTag:'סה״כ', partsLbl:'סעיפים', qLevelTitle:'ניתוח ברמת השאלה (סכום הסעיפים)',
     section:'פרק', qNum:'מספר שאלה', bloom:'מיומנות (בלום)', topic:'נושא השאלה', max:'ניקוד מרבי',
     num:'#', student:'שם התלמיד', total:'סה״כ', pct:'אחוז %', level:'רמה',
     qAvgPct:'ממוצע שאלה (מ-100)', qAvgPts:'ממוצע ניקוד',
@@ -717,6 +719,7 @@ const XL = {
     rtl:false,
     shGuide:'Guide', shExam:'Exam Analysis', shSummary:'Results Summary', shAll:'All Classes Analysis', shBands:'Ranges',
     title:'Class Screening – Grade Entry', teacher:'Teacher', grade:'Grade', date:'Date', subject:'Subject', classLbl:'Class',
+    sumTag:'total', partsLbl:'Parts', qLevelTitle:'Question-level analysis (sum of parts)',
     section:'Section', qNum:'Question #', bloom:'Bloom Skill', topic:'Topic', max:'Max Score',
     num:'#', student:'Student Name', total:'Total', pct:'Percent %', level:'Level',
     qAvgPct:'Question Avg (of 100)', qAvgPts:'Avg Points',
@@ -850,8 +853,12 @@ async function buildScreeningWorkbook(ExcelJS,{questions,bands,lang,teacher,subj
   const CLS=classNames.map(n=>{const s=q(n);return{
     name:n, PCT:`${s}!${PCTL}`, N:`${s}!${NLOC}`,
     ROW:(r)=>`${s}!$${qc(0)}$${r}:$${qc(Q-1)}$${r}`,
-    CELL:(j,r)=>`${s}!$${qc(j)}$${r}`
+    CELL:(j,r)=>`${s}!$${qc(j)}$${r}`,
+    SPAN:(a,b,r)=>`${s}!$${qc(a)}$${r}:$${qc(b)}$${r}`
   };});
+  /* questions split into parts: each gets an automatic total column after the level column */
+  const GROUPS=deriveGroups(questions);
+  const GC=(k)=>CL+2+k;                // 0-based, one empty column after the level column
 
   classSheets.forEach((wsG,ci)=>{
     wsG.getColumn(1).width=5; wsG.getColumn(2).width=24;
@@ -929,6 +936,29 @@ async function buildScreeningWorkbook(ExcelJS,{questions,bands,lang,teacher,subj
     const avgL=wsG.getCell(R_AVGPCT,CL+1); avgL.value={formula:levelOf(`${col(CP)}${R_AVGPCT}`)}; style(avgL,{bold:true,size:10});
     wsG.getRow(R_SUM).hidden=true;
 
+    if(GROUPS.length){
+      wsG.getColumn(CL+2).width=3;
+      GROUPS.forEach((g,k)=>{
+        const C=GC(k), CN=C+1, CLx=col(C), pr=(r)=>`${qc(g.from)}${r}:${qc(g.to)}${r}`;
+        wsG.getColumn(CN).width=12;
+        const s=wsG.getCell(R_SEC,CN); s.value=g.section||''; style(s,{bold:true,size:9,bg:'E2E8F0'});
+        const n=wsG.getCell(R_QN,CN); n.value=`${g.base} (${L.sumTag})`; style(n,{bold:true,color:'FFFFFF',bg:'0F766E'});
+        const bl=wsG.getCell(R_BL,CN); bl.value=L.partsLbl; style(bl,{size:9,bold:true,bg:'CCFBF1'});
+        const tp=wsG.getCell(R_TP,CN); tp.value=g.parts.join(' + '); style(tp,{size:8,color:'475569'});
+        const m=wsG.getCell(R_MX,CN); m.value={formula:`SUM(${pr(R_MX)})`}; style(m,{bold:true,color:'B91C1C',bg:'FEF2F2'});
+        for(let r=R1;r<=RN;r++){
+          const c=wsG.getCell(r,CN); c.value={formula:`IF(COUNT(${pr(r)})=0,"",SUM(${pr(r)}))`};
+          style(c,{bold:true,bg:'F0FDFA',numFmt:'0.##'});
+        }
+        const sm=wsG.getCell(R_SUM,CN); sm.value={formula:`SUM(${CLx}${R1}:${CLx}${RN})`}; sm.font={color:{argb:'FFFFFFFF'},size:8};
+        const a=wsG.getCell(R_AVGP,CN); a.value={formula:`IF(${NLOC}=0,"",ROUND(${CLx}${R_SUM}/${NLOC},2))`}; style(a,{bold:true,bg:GREY,numFmt:'0.##'});
+        const p=wsG.getCell(R_AVGPCT,CN);
+        p.value={formula:`IF(OR(${NLOC}=0,${CLx}$${R_MX}=0),"",ROUND(${CLx}${R_SUM}/(${CLx}$${R_MX}*${NLOC})*100,1))`}; style(p,{bold:true,numFmt:'0.0'});
+        const g1=`${CLx}${R1}`;
+        wsG.addConditionalFormatting({ref:`${CLx}${R1}:${CLx}${RN}`,rules:cfRules(`IF(ISNUMBER(${g1}),${g1}/${CLx}$${R_MX}*100,-1)`)});
+        wsG.addConditionalFormatting({ref:`${CLx}${R_AVGPCT}`,rules:cfRules(numOr(`${CLx}${R_AVGPCT}`))});
+      });
+    }
     const a1=`${qc(0)}${R1}`;
     wsG.addConditionalFormatting({ref:`${qc(0)}${R1}:${qc(Q-1)}${RN}`,rules:cfRules(`IF(ISNUMBER(${a1}),${a1}/${qc(0)}$${R_MX}*100,-1)`)});
     wsG.addConditionalFormatting({ref:`${qc(0)}${R_AVGPCT}:${qc(Q-1)}${R_AVGPCT}`,rules:cfRules(numOr(`${qc(0)}${R_AVGPCT}`))});
@@ -979,6 +1009,32 @@ async function buildScreeningWorkbook(ExcelJS,{questions,bands,lang,teacher,subj
   const ea=wsE.getCell(ER,EX_ALL); ea.value={formula:`IFERROR(ROUND(AVERAGE(${allPct}),1),"")`}; style(ea,{bold:true,numFmt:'0.0',size:12});
   const el=wsE.getCell(ER,EX_LVL); el.value={formula:levelOf(`${col(EX_ALL-1)}${ER}`)}; style(el,{bold:true,size:10});
   wsE.addConditionalFormatting({ref:`${col(EX_FIXED)}${E0}:${col(EX_LVL-1)}${ER}`,rules:cfRules(numOr(`${col(EX_FIXED)}${E0}`))});
+  if(GROUPS.length){
+    let gr=ER+2;
+    wsE.mergeCells(gr,1,gr,EX_LVL); const gt=wsE.getCell(gr,1); gt.value=L.qLevelTitle;
+    style(gt,{bold:true,size:13,color:'FFFFFF',bg:'0F766E',align:{vertical:'middle',horizontal:side,indent:1}}); wsE.getRow(gr).height=26; gr++;
+    [L.num,L.section,L.qNum,L.partsLbl,L.topic,L.max].forEach((h,i)=>headerCell(wsE.getCell(gr,i+1),h,NAVY2));
+    if(multi) classNames.forEach((n,k)=>headerCell(wsE.getCell(gr,exClassCol(k)),n,'0F766E'));
+    headerCell(wsE.getCell(gr,EX_ALL),multi?L.overallPct:L.avgPct,NAVY); headerCell(wsE.getCell(gr,EX_LVL),L.level,NAVY);
+    wsE.getRow(gr).height=30; gr++;
+    const G0=gr;
+    GROUPS.forEach((g,k)=>{
+      const zebra=k%2?ZEBRA:'FFFFFF';
+      const topics=[];questions.slice(g.from,g.to+1).forEach(qq=>{const c=String(qq.contentSkill||'').trim();if(c&&!topics.includes(c))topics.push(c);});
+      const vals=[k+1,g.section||'',`${g.base} (${L.sumTag})`,g.parts.join(' + '),topics.join('، ')];
+      vals.forEach((v,i)=>{const c=wsE.getCell(gr,i+1);c.value=v;style(c,{bg:zebra,bold:i===2,align:i===4?startAlign:center});});
+      const mx=wsE.getCell(gr,6); mx.value={formula:`SUM(F${E0+g.from}:F${E0+g.to})`}; style(mx,{bold:true,bg:zebra});
+      const got=(c)=>`SUM(${c.SPAN(g.from,g.to,R_SUM)})`;
+      if(multi) CLS.forEach((c,k2)=>{const cell=wsE.getCell(gr,exClassCol(k2));
+        cell.value={formula:`IF(OR(${c.N}=0,$F${gr}=0),"",ROUND(${got(c)}/($F${gr}*${c.N})*100,1))`};style(cell,{bold:true,numFmt:'0.0'});});
+      const all=wsE.getCell(gr,EX_ALL);
+      all.value={formula:`IF(OR(SUM(${sumNs})=0,$F${gr}=0),"",ROUND((${CLS.map(got).join('+')})/($F${gr}*SUM(${sumNs}))*100,1))`};
+      style(all,{bold:true,numFmt:'0.0',size:12});
+      const lv=wsE.getCell(gr,EX_LVL); lv.value={formula:levelOf(`${col(EX_ALL-1)}${gr}`)}; style(lv,{bold:true,size:10});
+      wsE.getRow(gr).height=22; gr++;
+    });
+    wsE.addConditionalFormatting({ref:`${col(EX_FIXED)}${G0}:${col(EX_LVL-1)}${gr-1}`,rules:cfRules(numOr(`${col(EX_FIXED)}${G0}`))});
+  }
   wsE.pageSetup={orientation:multi&&nC>3?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
   await wsE.protect('',{selectLockedCells:true,selectUnlockedCells:true,formatColumns:true});
   const EXS=q(L.shExam);
@@ -1241,6 +1297,9 @@ function analyticsFromWorkbook(res,bands){
   const scores=students.map(s=>s.pct);
   const qAvg=(list,j)=>list.length&&questions[j].max?Math.round(list.reduce((a,s)=>a+s.pts[j],0)/(questions[j].max*list.length)*1000)/10:0;
   const perQuestion=questions.map((q,j)=>({...q,avgPct:qAvg(students,j),byClass:classes.map(c=>qAvg(students.filter(s=>s.cls===c),j))}));
+  const gAvg=(list,g)=>{if(!list.length||!g.max)return 0;let got=0;list.forEach(s=>{for(let j=g.from;j<=g.to;j++)got+=s.pts[j];});return Math.round(got/(g.max*list.length)*1000)/10;};
+  const perGroup=deriveGroups(questions).map(g=>({base:g.base,section:g.section,parts:g.parts,max:g.max,
+    avgPct:gAvg(students,g),byClass:classes.map(c=>gAvg(students.filter(s=>s.cls===c),g))}));
   const group=(key)=>{
     const m={};
     questions.forEach((q,j)=>{const k=String(q[key]||'').trim();if(!k)return;(m[k]=m[k]||{name:k,max:0,got:0,count:0});m[k].max+=q.max;m[k].count++;m[k].got+=students.reduce((a,s)=>a+s.pts[j],0);});
@@ -1255,7 +1314,7 @@ function analyticsFromWorkbook(res,bands){
     totalStudents:n, average:n?scores.reduce((a,b)=>a+b,0)/n:0,
     students:students.map(s=>({name:s.name,cls:s.cls,pct:s.pct,total:s.total})),
     classes:classStats,
-    perQuestion, byBloom:group('bloomSkill'), bySection:group('section')
+    perQuestion, perGroup, byBloom:group('bloomSkill'), bySection:group('section')
   };
 }
 
@@ -1303,6 +1362,11 @@ const EX={
     orPaste:'أو الصق/ي عمود النسب المئوية يدويًا:', uploadErr:'لم أتمكن من قراءة الملف. تأكد/ي أنه الملف الذي أنشأته المنصة (بصيغة xlsx) وأنه يحتوي على علامات.', uploadEmpty:'الملف لا يحتوي على علامات طلاب بعد.',
     qAnalysis:'تحليل الأسئلة', bloomAnalysis:'التحصيل حسب مهارات بلوم', sectionAnalysis:'التحصيل حسب الأقسام', question:'السؤال', avgPct:'معدل التحصيل %', level:'المستوى',
     weakQs:'الأسئلة التي تحتاج إلى معالجة', studentsList:'قائمة الطلاب حسب المجالات', student:'الطالب', pctCol:'النسبة %', noNames:'(ارفع/ي الملف المعبّأ لعرض أسماء الطلاب)',
+    partsTitle:'الأسئلة المقسّمة إلى بنود', partsSub:'في الامتحان أسئلة فيها عدة بنود. اختر/ي لكل سؤال كيف يظهر في ملف الإكسل: عامود واحد للسؤال كله (إدخال أسرع)، أو عامود لكل بند (يكشف أين يتعثّر الطالب بالضبط). عند اختيار البنود يحسب الملف مجموع السؤال تلقائيًا، فيظهر التحليل على مستوى البند وعلى مستوى السؤال.',
+    partsOne:'عامود للسؤال', partsEach:'عامود لكل بند', partsAllOne:'الكل: عامود لكل سؤال', partsAllEach:'الكل: عامود لكل بند',
+    partsQ:'السؤال %1', partsInfo:'البنود: %1 — المجموع %2', partsMergeNote:'عند دمج البنود في عامود واحد، تُنسب للسؤال مهارة بلوم صاحبة أكبر عدد من العلامات بين بنوده.',
+    partsCols:'عدد أعمدة العلامات في الملف: %1', partsCol:'البنود', partsSum:'مجموع السؤال', partsMerged:'مدمج من: %1',
+    qLevelTitle:'تحليل على مستوى السؤال (مجموع البنود)',
     groupOf:'المجالات المشمولة'
   },
   he:{
@@ -1346,6 +1410,11 @@ const EX={
     orPaste:'או הדביקו ידנית את עמודת האחוזים:', uploadErr:'לא ניתן לקרוא את הקובץ. ודאו שזה הקובץ שהפלטפורמה יצרה (xlsx) ושיש בו ציונים.', uploadEmpty:'הקובץ עדיין לא מכיל ציוני תלמידים.',
     qAnalysis:'ניתוח שאלות', bloomAnalysis:'הישגים לפי מיומנויות בלום', sectionAnalysis:'הישגים לפי פרקים', question:'שאלה', avgPct:'ממוצע הישג %', level:'רמה',
     weakQs:'שאלות הדורשות טיפול', studentsList:'רשימת תלמידים לפי טווחים', student:'תלמיד', pctCol:'אחוז %', noNames:'(העלו את הקובץ הממולא כדי להציג שמות)',
+    partsTitle:'שאלות עם סעיפים', partsSub:'במבחן יש שאלות עם כמה סעיפים. בחרו לכל שאלה איך תופיע בקובץ האקסל: עמודה אחת לכל השאלה (הזנה מהירה), או עמודה לכל סעיף (מראה בדיוק היכן התלמיד נתקע). כשבוחרים סעיפים, הקובץ מחשב אוטומטית את סכום השאלה, והניתוח מופיע גם ברמת הסעיף וגם ברמת השאלה.',
+    partsOne:'עמודה לשאלה', partsEach:'עמודה לכל סעיף', partsAllOne:'הכול: עמודה לכל שאלה', partsAllEach:'הכול: עמודה לכל סעיף',
+    partsQ:'שאלה %1', partsInfo:'סעיפים: %1 — סה״כ %2', partsMergeNote:'כשמאחדים סעיפים לעמודה אחת, השאלה מקבלת את רמת בלום של הסעיפים עם הניקוד הגבוה ביותר.',
+    partsCols:'מספר עמודות הציונים בקובץ: %1', partsCol:'סעיפים', partsSum:'סכום השאלה', partsMerged:'מאוחד מ: %1',
+    qLevelTitle:'ניתוח ברמת השאלה (סכום הסעיפים)',
     groupOf:'טווחים כלולים'
   },
   en:{
@@ -1389,6 +1458,11 @@ const EX={
     orPaste:'Or paste the percent column manually:', uploadErr:'Could not read the file. Make sure it is the file this platform created (.xlsx) and that it contains scores.', uploadEmpty:'The file has no student scores yet.',
     qAnalysis:'Question Analysis', bloomAnalysis:'Achievement by Bloom Skill', sectionAnalysis:'Achievement by Section', question:'Question', avgPct:'Achievement %', level:'Level',
     weakQs:'Questions needing remediation', studentsList:'Students by Range', student:'Student', pctCol:'Percent %', noNames:'(upload the filled file to see names)',
+    partsTitle:'Questions with parts', partsSub:'Some exam questions have several parts. Choose how each one appears in the Excel file: one column for the whole question (faster entry), or one column per part (shows exactly where students struggle). With parts, the file adds up the question total automatically, so the analysis shows both the part level and the question level.',
+    partsOne:'One column', partsEach:'Column per part', partsAllOne:'All: one column per question', partsAllEach:'All: column per part',
+    partsQ:'Question %1', partsInfo:'Parts: %1 — total %2', partsMergeNote:'When parts are merged into one column, the question takes the Bloom level of the parts that carry the most points.',
+    partsCols:'Score columns in the file: %1', partsCol:'Parts', partsSum:'Question total', partsMerged:'Merged from: %1',
+    qLevelTitle:'Question-level analysis (sum of parts)',
     groupOf:'Ranges included'
   }
 };
@@ -1588,6 +1662,23 @@ const DeepAnalysis=({analytics,t})=>{
             </tr>))}</tbody>
         </table>
       </div>
+      {(analytics.perGroup||[]).length>0&&(
+      <div className="rounded-2xl border overflow-x-auto">
+        <div style={{background:'#115e59',color:'white',fontWeight:800,padding:'8px 12px'}}>🧩 {t.qLevelTitle}</div>
+        <table className="w-full text-center">
+          <thead><tr><th style={th}>{t.question}</th><th style={th}>{t.colSection||'Section'}</th><th style={th}>{t.partsCol}</th>
+            {cls.length>1&&cls.map(c=><th key={c.name} style={{...th,background:'#0f766e'}}>{c.name}</th>)}
+            <th style={th}>{t.avgPct}</th><th style={th}>{t.level}</th></tr></thead>
+          <tbody>{analytics.perGroup.map((g,i)=>(
+            <tr key={i} style={{background:i%2?'#f8fafc':'white'}}>
+              <td style={{...td,fontWeight:700}}>{g.base}</td><td style={td}>{g.section}</td>
+              <td style={{...td,fontSize:'.78rem',color:'#475569'}}><PartList parts={g.parts}/></td>
+              {cls.length>1&&(g.byClass||[]).map((v,k)=><td key={k} style={td}><PctBadge v={v} bands={bands}/></td>)}
+              <td style={td}><PctBadge v={g.avgPct} bands={bands}/></td>
+              <td style={{...td,fontWeight:700,color:bandColor(bands,bandIndex(g.avgPct,bands))}}>{bands[bandIndex(g.avgPct,bands)].name}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>)}
     </div>
   );
 };
@@ -1650,7 +1741,7 @@ function buildClaudeExamPrompt(lang,subjectName,subject,grade){
 קרא את המבחן כולו בעיון ונתח כל שאלה.
 
 כללים:
-1. כל סעיף משנה (1א, 1ב...) הוא שאלה נפרדת.
+1. כל סעיף משנה (1א, 1ב...) הוא שאלה נפרדת. ב-"q" כתבו את מספר השאלה ואחריו אות הסעיף, למשל "2א".
 2. "bloom": רמה אחת בלבד מטקסונומיית בלום, בדיוק באחת המילים: ${b}.
 3. "topic": הנושא או המיומנות התוכנית שהשאלה בודקת, בקצרה (${h}).
 4. "max": הניקוד המרבי של השאלה כמספר. אם הניקוד לא מופיע במבחן, הצע חלוקה הגיונית שסכומה 100 וכתוב זאת בהערה.
@@ -1665,7 +1756,7 @@ function buildClaudeExamPrompt(lang,subjectName,subject,grade){
 Read the whole exam carefully and analyze every question.
 
 Rules:
-1. Every sub-question (1a, 1b...) is a separate question.
+1. Every sub-question (1a, 1b...) is a separate question. In "q" write the question number followed by the part letter, e.g. "2a".
 2. "bloom": exactly ONE Bloom level, using exactly one of these words: ${b}.
 3. "topic": the content topic or skill the question measures, briefly (${h}).
 4. "max": the question's maximum score as a number. If scores are not printed, propose a sensible split totalling 100 and say so in the note.
@@ -1680,7 +1771,7 @@ After the block you may add one short note only (score total and any assumptions
 اقرأ الامتحان كاملًا بدقة وحلّل كل سؤال فيه.
 
 القواعد:
-1. كل بند فرعي (1أ، 1ب...) يُعتبر سؤالًا مستقلًا.
+1. كل بند فرعي (1أ، 1ب...) يُعتبر سؤالًا مستقلًا. في "q" اكتب رقم السؤال ثم حرف البند، مثل "2أ".
 2. "bloom": مستوى واحد فقط من سلم بلوم، بإحدى هذه الكلمات حرفيًا: ${b}.
 3. "topic": موضوع السؤال أو المهارة المضمونية التي يقيسها باختصار (${h}).
 4. "max": العلامة القصوى للسؤال كرقم. إذا لم تكن العلامات مذكورة في الامتحان، اقترح توزيعًا منطقيًا مجموعه 100 ونبّه لذلك في الملاحظة.
@@ -1713,6 +1804,59 @@ function parseExamJSON(text){
   return data.length?data:null;
 }
 function parseExamReply(text){return parseExamJSON(text)||parseMD(text);}
+
+/* ═══════════ MULTI-PART QUESTIONS (بنود) ═══════════
+   A question with parts (2أ، 2ب…) can go into the Excel file as one column per part, or as one
+   column for the whole question. Parts are detected from the question number: same section,
+   same leading number, a non-empty suffix, and next to each other. */
+const toLatinDigits=(s)=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+function splitQNum(q){
+  const raw=String(q??'').trim();
+  const m=toLatinDigits(raw).match(/^([^\d]{0,3}?)(\d+)(.*)$/);
+  if(!m) return {base:raw,part:''};
+  const part=m[3].replace(/^[\s\-–.\/_:(]+/,'').replace(/[\s)]+$/,'');
+  return {base:(m[1]+m[2]).trim(),part};
+}
+function deriveGroups(qs){
+  const out=[]; if(!Array.isArray(qs)) return out;
+  const sp=qs.map(q=>splitQNum(q.qNum));
+  let i=0;
+  while(i<qs.length){
+    if(sp[i].part){
+      let j=i;
+      const sec=String(qs[i].section||'');
+      while(j+1<qs.length&&sp[j+1].part&&sp[j+1].base===sp[i].base&&String(qs[j+1].section||'')===sec) j++;
+      if(j>i){
+        const max=Math.round(qs.slice(i,j+1).reduce((a,q)=>a+(Number(q.max)||0),0)*100)/100;
+        out.push({key:sec+'|'+sp[i].base,base:sp[i].base,section:sec,from:i,to:j,max,parts:qs.slice(i,j+1).map(q=>String(q.qNum))});
+        i=j+1; continue;
+      }
+    }
+    i++;
+  }
+  return out;
+}
+/* mode[key]==='parts' keeps a column per part; anything else (the default) merges the parts into one column */
+function applyPartMode(qs,mode){
+  if(!Array.isArray(qs)) return [];
+  const groups=deriveGroups(qs), byStart={};
+  groups.forEach(g=>byStart[g.from]=g);
+  const out=[];
+  for(let i=0;i<qs.length;i++){
+    const g=byStart[i];
+    if(!g){out.push(qs[i]);continue;}
+    const parts=qs.slice(g.from,g.to+1);
+    if(mode&&mode[g.key]==='parts'){parts.forEach(q=>out.push({...q,grp:g.base}));}
+    else{
+      const w={};parts.forEach(q=>{const b=String(q.bloomSkill||'').trim();if(b)w[b]=(w[b]||0)+(Number(q.max)||0);});
+      let bloom='',best=-1;Object.keys(w).forEach(b=>{if(w[b]>=best){best=w[b];bloom=b;}});
+      const topics=[];parts.forEach(q=>{const c=String(q.contentSkill||'').trim();if(c&&!topics.includes(c))topics.push(c);});
+      out.push({section:qs[g.from].section,qNum:g.base,bloomSkill:bloom,contentSkill:topics.join('، '),max:g.max,mergedParts:g.parts});
+    }
+    i=g.to;
+  }
+  return out;
+}
 
 /* ═══════════ SUBJECT-SPECIFIC SUMMARY-REPORT PROMPT (דוח מסכם) ═══════════
    One prompt per subject (the subject the teacher chose at the start), written in English.
@@ -2532,6 +2676,38 @@ const bloomColor=(s)=>{
   return '#e5e7eb';
 };
 
+const PartList=({parts,sep=' + '})=><span>{parts.map((x,i)=><React.Fragment key={i}>{i?sep:''}<bdi>{x}</bdi></React.Fragment>)}</span>;
+const PartsEditor=({groups,mode,setMode,t,nCols})=>{
+  const setAll=(v)=>{const m={};groups.forEach(g=>m[g.key]=v);setMode(m);};
+  const btn=(on)=>({padding:'6px 12px',borderRadius:'10px',border:'2px solid '+(on?'#0d9488':'#e5e7eb'),background:on?'#0d9488':'white',
+    color:on?'white':'#374151',fontWeight:700,fontSize:'.82rem',cursor:'pointer',fontFamily:'Cairo,sans-serif'});
+  return(
+    <div className="p-4 rounded-2xl fade-in" style={{background:'#f0fdfa',border:'1px solid #99f6e4'}}>
+      <div style={{fontWeight:800,color:'#115e59',fontSize:'1rem',marginBottom:'4px'}}>🧩 {t.partsTitle}</div>
+      <div style={{fontSize:'.85rem',color:'#475569',marginBottom:'10px',lineHeight:1.7}}>{t.partsSub}</div>
+      <div style={{display:'flex',flexWrap:'wrap',gap:'8px',marginBottom:'12px'}}>
+        <button type="button" style={btn(false)} onClick={()=>setAll('question')}>{t.partsAllOne}</button>
+        <button type="button" style={btn(false)} onClick={()=>setAll('parts')}>{t.partsAllEach}</button>
+      </div>
+      <div className="space-y-2">
+        {groups.map(g=>{const each=mode[g.key]==='parts';return(
+          <div key={g.key} style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:'8px',background:'white',borderRadius:'12px',padding:'8px 12px',border:'1px solid #e5e7eb'}}>
+            <div>
+              <div style={{fontWeight:800,color:'#1e3a5f'}}>{t.partsQ.replace('%1',g.base)}{g.section?<span style={{fontWeight:600,color:'#94a3b8',fontSize:'.8rem'}}> · {g.section}</span>:null}</div>
+              <div style={{fontSize:'.8rem',color:'#64748b'}}>{(()=>{const [a,b]=t.partsInfo.split('%1');return <>{a}<PartList parts={g.parts} sep="، "/>{b.replace('%2',g.max)}</>;})()}</div>
+            </div>
+            <div style={{display:'flex',gap:'6px'}}>
+              <button type="button" style={btn(!each)} onClick={()=>setMode({...mode,[g.key]:'question'})}>{t.partsOne}</button>
+              <button type="button" style={btn(each)} onClick={()=>setMode({...mode,[g.key]:'parts'})}>{t.partsEach}</button>
+            </div>
+          </div>);})}
+      </div>
+      <div style={{fontSize:'.78rem',color:'#64748b',marginTop:'10px'}}>ℹ️ {t.partsMergeNote}</div>
+      <div style={{fontSize:'.85rem',color:'#115e59',fontWeight:700,marginTop:'6px'}}>{t.partsCols.replace('%1',nCols)}</div>
+    </div>
+  );
+};
+
 const TablePreview=({data,t,lang})=>{
   if(!data||!data.length) return null;
   const qLabel=lang==='he'?'שאלות':lang==='en'?'questions':'سؤال';
@@ -2556,9 +2732,9 @@ const TablePreview=({data,t,lang})=>{
             </tr>
           </thead>
           <tbody>
-            {data.map((q,i)=>(
-              <tr key={i} style={{background:i%2===0?'white':'#f8fafc'}}>
-                <td style={{color:'#6b7280',fontWeight:600}}>{q.qNum||i+1}</td>
+            {data.map((q,i)=>(<React.Fragment key={i}>
+              <tr style={{background:q.grp?'#f0fdfa':(i%2===0?'white':'#f8fafc')}}>
+                <td style={{color:'#6b7280',fontWeight:600}}>{q.qNum||i+1}{q.mergedParts&&<div style={{fontSize:'.68rem',color:'#0f766e',fontWeight:600}}>{(t.partsMerged||'').replace('%1','')}<PartList parts={q.mergedParts}/></div>}</td>
                 <td>{q.section}</td>
                 <td>
                   <span style={{display:'inline-block',padding:'2px 10px',borderRadius:'20px',fontSize:'.78rem',fontWeight:700,background:bloomColor(q.bloomSkill)+'22',color:bloomColor(q.bloomSkill),border:'1px solid '+bloomColor(q.bloomSkill)+'44'}}>
@@ -2568,7 +2744,14 @@ const TablePreview=({data,t,lang})=>{
                 <td style={{fontSize:'.82rem',color:'#374151'}}>{q.contentSkill||q.skill||'—'}</td>
                 <td style={{fontWeight:700,color:'#dc2626'}}>{q.max}</td>
               </tr>
-            ))}
+              {q.grp&&(!data[i+1]||data[i+1].grp!==q.grp||String(data[i+1].section||'')!==String(q.section||''))&&(()=>{
+                const ps=[];for(let k=i;k>=0&&data[k].grp===q.grp&&String(data[k].section||'')===String(q.section||'');k--)ps.unshift(data[k]);
+                return <tr style={{background:'#ccfbf1'}}>
+                  <td style={{fontWeight:800,color:'#115e59'}}>{q.grp} ({t.partsSum})</td>
+                  <td colSpan={3} style={{fontSize:'.75rem',color:'#115e59',textAlign:'start'}}><PartList parts={ps.map(x=>x.qNum)}/></td>
+                  <td style={{fontWeight:800,color:'#115e59'}}>{Math.round(ps.reduce((a,x)=>a+(Number(x.max)||0),0)*100)/100}</td>
+                </tr>;})()}
+            </React.Fragment>))}
           </tbody>
           <tfoot>
             <tr style={{background:'#f1f5f9'}}>
@@ -2747,6 +2930,7 @@ const App=()=>{
   const [teacher,setTeacher]=useState({name:'',grade:'',date:''});
   const [tableRaw,setTableRaw]=useState('');
   const [parsedQ,setParsedQ]=useState([]);
+  const [partMode,setPartMode]=useState({});
   const [gradesRaw,setGradesRaw]=useState('');
   const [analytics,setAnalytics]=useState(null);
   const [plan,setPlan]=useState({resources:'',period:'',hours:'',assessment:'',reEvalDate:''});
@@ -2804,6 +2988,7 @@ const App=()=>{
     if(d.teacher)   setTeacher(d.teacher);
     if(d.tableRaw)  setTableRaw(d.tableRaw);
     if(d.parsedQ)   setParsedQ(d.parsedQ);
+    if(d.partMode&&typeof d.partMode==='object') setPartMode(d.partMode);
     if(d.parsedQ&&d.parsedQ.length) setExcelMade(true);
     if(d.gradesRaw) setGradesRaw(d.gradesRaw);
     const nbd=normalizeBands(d.bands);
@@ -2822,7 +3007,7 @@ const App=()=>{
     try{localStorage.removeItem(KEY);}catch{}
     setTeacher({name:'',grade:'',date:''});
     setSubject(null); setPhase(0);
-    setTableRaw(''); setParsedQ([]); setExcelMade(false);
+    setTableRaw(''); setParsedQ([]); setPartMode({}); setExcelMade(false);
     setGradesRaw(''); setAnalytics(null);
     setBands(presetBands(lang||'ar',4)); setNStudents(35); setClasses([]);
     setPlan({resources:'',period:'',hours:'',assessment:'',reEvalDate:''});
@@ -2831,7 +3016,7 @@ const App=()=>{
   };
 
   const handleSave=()=>{
-    sd({lang,subject,phase,teacher,tableRaw,parsedQ,gradesRaw,analytics,plan,bands,nStudents,classes});
+    sd({lang,subject,phase,teacher,tableRaw,parsedQ,partMode,gradesRaw,analytics,plan,bands,nStudents,classes});
     setSavedMsg(true);setTimeout(()=>setSavedMsg(false),2000);
   };
 
@@ -2883,13 +3068,14 @@ const App=()=>{
 
   // keep the draft in sync whenever results or ranges change (avoids saving stale state)
   useEffect(()=>{
-    if(lang&&teacher.name) sd({lang,subject,phase,teacher,tableRaw,parsedQ,gradesRaw,analytics,plan,bands,nStudents,classes});
-  },[analytics,bands,nStudents,classes]);
+    if(lang&&teacher.name) sd({lang,subject,phase,teacher,tableRaw,parsedQ,partMode,gradesRaw,analytics,plan,bands,nStudents,classes});
+  },[analytics,bands,nStudents,classes,partMode]);
 
   const classList=classes.length?classes:defaultClassNames(lang||'ar',1,teacher.grade);
 
   const generateExcel=async()=>{
-    const data=parseExamReply(tableRaw);
+    const parsed=parseExamReply(tableRaw);
+    const data=parsed?applyPartMode(parsed,partMode):null;
     if(!data){
       const msg = t.badTable + '\n\n' + (
         t.badTableHelp ||
@@ -2945,6 +3131,9 @@ const App=()=>{
     exportBandLists({analytics,t,lang:lang||'ar',teacher}).catch(e=>{console.error(e);setModalMsg(t.excelLibErr);});
   };
 
+  const examQ=React.useMemo(()=>parseExamReply(tableRaw)||[],[tableRaw]);
+  const examGroups=deriveGroups(examQ);
+  const finalQ=examQ.length?applyPartMode(examQ,partMode):parsedQ;
   const promptText=subject?(PROMPTS[subject]?.[lang]||PROMPTS[subject]?.ar):'';
 
   /* ═══ SPLASH ═══ */
@@ -3133,7 +3322,8 @@ const App=()=>{
                   style={{width:"100%",padding:"14px 16px",borderRadius:"14px",border:"2px solid #e5e7eb",outline:"none",fontFamily:"monospace",fontSize:".95rem",background:"#f9fafb",direction:"auto",textAlign:"start"}} dir="auto"/>
               </div>
               {parsedQ.length>0&&tableRaw&&<div style={{color:'#15803d',fontWeight:700,fontSize:'.9rem'}}>{t.parsedOk.replace('%1',parsedQ.length).replace('%2',parsedQ.reduce((a,q)=>a+q.max,0))}</div>}
-              {parsedQ.length>0&&<TablePreview data={parsedQ} t={t} lang={lang}/>}
+              {examGroups.length>0&&<PartsEditor groups={examGroups} mode={partMode} setMode={setPartMode} t={t} nCols={finalQ.length}/>}
+              {finalQ.length>0&&<TablePreview data={finalQ} t={t} lang={lang}/>}
               <ClassEditor classes={classList} setClasses={setClasses} lang={lang||'ar'} t={t} grade={teacher.grade} nStudents={nStudents} setNStudents={setNStudents}/>
               <BandEditor bands={bands} setBands={setBands} lang={lang||'ar'} t={t}/>
               <button onClick={generateExcel} disabled={busy} className="glow-teal w-full bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-bold text-lg py-4 rounded-2xl cursor-pointer" style={{opacity:busy?.6:1}}>
