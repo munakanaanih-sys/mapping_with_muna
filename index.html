@@ -210,7 +210,7 @@ const UI = {
     pickLang:  "\u05d1\u05d7\u05e8 \u05e9\u05e4\u05ea \u05de\u05de\u05e9\u05e7",
     splashLabel:"\u05d1\u05d7\u05e8 \u05e9\u05e4\u05ea\u05da",
     splashBadge: "רכזת הערכה — מונא מוסטפא",
-    splashFooter:"פלטפורמת ברקים חכמים",
+    splashFooter:"פלטפורמת הבזקים חכמים",
     pickSubject:"\u05d1\u05d7\u05e8 \u05de\u05e7\u05e6\u05d5\u05e2",
     subjectHint:"\u05d4\u05d4\u05e0\u05d7\u05d9\u05d5\u05ea \u05d5\u05d4\u05d3\u05d5\u05d7\u05d5\u05ea \u05d9\u05d5\u05ea\u05d0\u05de\u05d5 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05dc\u05e4\u05d9 \u05d4\u05de\u05e7\u05e6\u05d5\u05e2",
     back:"\u05d7\u05d6\u05e8\u05d4", save:"\u05e9\u05de\u05d5\u05e8 \u05d8\u05d9\u05d5\u05d8\u05d4", saved:"\u05e0\u05e9\u05de\u05e8",
@@ -2322,7 +2322,7 @@ ${RULE}
    - At most 2–3 pages per class, plus a cover page and a one-page overall summary.
 
    Word structure:
-   1. Cover page: the title "${S.title} – [grade level(s)]", the classes included (with their names from the file), and the date. Under them, one small, light-grey line (10 pt, centred): "${AR?'أُعدّ بمساعدة منصة ومضات ذكية – منى مصطفى':'הוכן בעזרת פלטפורמת ברקים חכמים – מונא מוסטפא'}", with the platform logo small above it (about 2 cm; logo at ${LOGO} – if you cannot download it, use the text only and do not stop or mention it).
+   1. Cover page: the title "${S.title} – [grade level(s)]", the classes included (with their names from the file), and the date. Under them, one small, light-grey line (10 pt, centred): "${AR?'أُعدّ بمساعدة منصة ومضات ذكية – منى مصطفى':'הוכן בעזרת פלטפורמת הבזקים חכמים – מונא מוסטפא'}", with the platform logo small above it (about 2 cm; logo at ${LOGO} – if you cannot download it, use the text only and do not stop or mention it).
    2. Overall summary, one page: the 5 most important findings, and the colour legend (the ranges and their colours).
    3. ${multi?'For each grade level, in order: (a) for each class of that grade':'For each class, in order'}:
       a. A small table of key figures: number of students, class average, and the number of students in each of the ${nb} ranges.
@@ -2447,7 +2447,7 @@ const ClaudeReportCard=({analytics,t,lang,subject,subjectName,teacher})=>{
 };
 
 /* ═══════════ BRAND FOOTER (subtle: logo + platform name) ═══════════ */
-const BRAND={ar:'ومضات ذكية مع منى مصطفى',he:'ברקים חכמים עם מונא מוסטפא',en:'Smart Sparks with Mona Mustafa'};
+const BRAND={ar:'ومضات ذكية مع منى مصطفى',he:'הבזקים חכמים עם מונא מוסטפא',en:'Smart Sparks with Mona Mustafa'};
 const brandOf=(lang)=>BRAND[lang]||BRAND.ar;
 /* light grey, small footer on every sheet when printing */
 function addBrandFooter(wb,lang){
@@ -2456,7 +2456,7 @@ function addBrandFooter(wb,lang){
 const b64Bytes=(b64)=>{try{const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}catch(e){return false;}};
 async function logoBytes(){ return b64Bytes(LOGO_FILE_B64); }
 async function watermarkBytes(){ return b64Bytes(LOGO_WM_B64); }
-const GUIDE_BRAND={ar:'مسح صفي بمساعدة منصة ومضات ذكية – منى مصطفى',he:'מבדק כיתתי בעזרת פלטפורמת ברקים חכמים – מונא מוסטפא',en:'Class screening powered by the Smart Sparks platform – Mona Mustafa'};
+const GUIDE_BRAND={ar:'مسح صفي بمساعدة منصة ومضات ذكية – منى مصطفى',he:'מבדק כיתתי בעזרת פלטפורמת הבזקים חכמים – מונא מוסטפא',en:'Class screening powered by the Smart Sparks platform – Mona Mustafa'};
 
 /* ═══════════ TEACHER COMPASS (short, data-driven guidance) ═══════════ */
 function topicStats(analytics){
@@ -3498,7 +3498,7 @@ var r=n>=MIN?Math.floor(n/10)*10:n,el=document.createElement("div");el.id="wm-vi
 el.style.cssText="background:#12324a;color:#fff;text-align:center;padding:7px 12px;font-weight:600;font-size:15px;line-height:1.4;font-family:inherit;position:relative;z-index:50";
 function t(){var l=(document.documentElement.lang||"ar").slice(0,2),f=r.toLocaleString("en-US"),m=n>=MIN,b="<b style='color:#f2a541'>"+f+"</b>";
 el.dir=l=="en"?"ltr":"rtl";
-el.innerHTML="✨ "+(l=="he"?(m?"יותר מ־":"")+b+" כניסות לפלטפורמות ברקים חכמים":l=="en"?(m?"Over ":"")+b+" visits to Smart Sparks platforms":(m?"أكثر من ":"")+b+" زيارة لمنصات ومضات ذكية");}
+el.innerHTML="✨ "+(l=="he"?(m?"יותר מ־":"")+b+" כניסות לפלטפורמות הבזקים חכמים":l=="en"?(m?"Over ":"")+b+" visits to Smart Sparks platforms":(m?"أكثر من ":"")+b+" زيارة لمنصات ومضات ذكية");}
 t();document.body.insertBefore(el,document.body.firstChild);
 new MutationObserver(t).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
 }).catch(function(){});})();</script>
