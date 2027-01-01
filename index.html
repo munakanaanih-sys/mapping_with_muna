@@ -629,7 +629,10 @@ function bandGaps(bands){
   }
   return g;
 }
-function bandRangeLabel(bands,i){return `${Number(bands[i].min)} – ${bandUpper(bands,i)}`;}
+/* Hebrew reads number ranges left to right: LRM marks around the dash keep "0 – 54" from showing as "54 – 0" */
+const rangeDash=(lang,dash)=>lang==='he'?`\u200E${dash}\u200E`:dash;
+const listSep=(lang)=>lang==='ar'?'، ':', ';
+function bandRangeLabel(bands,i,lang){return `${Number(bands[i].min)}${rangeDash(lang,' – ')}${bandUpper(bands,i)}`;}
 function buildDist(scores,bands){
   const counts=bands.map(()=>0);
   scores.forEach(s=>{counts[bandIndex(s,bands)]++;});
@@ -831,7 +834,7 @@ async function buildScreeningWorkbook(ExcelJS,{questions,bands,lang,teacher,subj
     ws.getColumn(HIDX).hidden=true;
   });
   const levelOf=(ref)=>`IF(${ref}="","",LOOKUP(MAX(${ref},${BMIN(0)}),${MINS},${NAMES}))`;
-  const legendText=(i)=>`${BNAME(i)}&" ("&${BMIN(i)}&"–"&${BTO(i)}&")"`;
+  const legendText=(i)=>`${BNAME(i)}&" ("&${BMIN(i)}&"${rangeDash(lang,'–')}"&${BTO(i)}&")"`;
   await wsB.protect('',{selectLockedCells:true,selectUnlockedCells:true,formatColumns:true});
 
   /* traffic-light conditional formatting: ratioExpr returns -1 for empty cells */
@@ -1023,7 +1026,7 @@ async function buildScreeningWorkbook(ExcelJS,{questions,bands,lang,teacher,subj
     GROUPS.forEach((g,k)=>{
       const zebra=k%2?ZEBRA:'FFFFFF';
       const topics=[];questions.slice(g.from,g.to+1).forEach(qq=>{const c=String(qq.contentSkill||'').trim();if(c&&!topics.includes(c))topics.push(c);});
-      const vals=[k+1,g.section||'',`${g.base} (${L.sumTag})`,g.parts.join(' + '),topics.join('، ')];
+      const vals=[k+1,g.section||'',`${g.base} (${L.sumTag})`,g.parts.join(' + '),topics.join(listSep(lang))];
       vals.forEach((v,i)=>{const c=wsE.getCell(gr,i+1);c.value=v;style(c,{bg:zebra,bold:i===2,align:i===4?startAlign:center});});
       const mx=wsE.getCell(gr,6); mx.value={formula:`SUM(F${E0+g.from}:F${E0+g.to})`}; style(mx,{bold:true,bg:zebra});
       const got=(c)=>`SUM(${c.SPAN(g.from,g.to,R_SUM)})`;
@@ -1698,7 +1701,7 @@ async function exportBandLists({analytics,t,lang,teacher}){
     ws.columns=multi?[{width:6},{width:30},{width:16},{width:14}]:[{width:6},{width:30},{width:14}];
     const last=String.fromCharCode(64+heads.length);
     ws.mergeCells(`A1:${last}1`);
-    ws.getCell('A1').value=`${b.name} (${bandRangeLabel(bands,i)})${teacher.grade?' — '+teacher.grade:''}`;
+    ws.getCell('A1').value=`${b.name} (${bandRangeLabel(bands,i,lang)})${teacher.grade?' — '+teacher.grade:''}`;
     ws.getCell('A1').font={name:'Arial',bold:true,size:14,color:{argb:'FF111827'}};
     ws.getCell('A1').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+bandLight(bands,i)}};
     ws.getCell('A1').alignment={horizontal:'center',vertical:'middle'}; ws.getRow(1).height=30;
@@ -1839,7 +1842,7 @@ function deriveGroups(qs){
   return out;
 }
 /* mode[key]==='parts' keeps a column per part; anything else (the default) merges the parts into one column */
-function applyPartMode(qs,mode){
+function applyPartMode(qs,mode,lang='ar'){
   if(!Array.isArray(qs)) return [];
   const groups=deriveGroups(qs), byStart={};
   groups.forEach(g=>byStart[g.from]=g);
@@ -1853,7 +1856,7 @@ function applyPartMode(qs,mode){
       const w={};parts.forEach(q=>{const b=String(q.bloomSkill||'').trim();if(b)w[b]=(w[b]||0)+(Number(q.max)||0);});
       let bloom='',best=-1;Object.keys(w).forEach(b=>{if(w[b]>=best){best=w[b];bloom=b;}});
       const topics=[];parts.forEach(q=>{const c=String(q.contentSkill||'').trim();if(c&&!topics.includes(c))topics.push(c);});
-      out.push({section:qs[g.from].section,qNum:g.base,bloomSkill:bloom,contentSkill:topics.join('، '),max:g.max,mergedParts:g.parts});
+      out.push({section:qs[g.from].section,qNum:g.base,bloomSkill:bloom,contentSkill:topics.join(listSep(lang)),max:g.max,mergedParts:g.parts});
     }
     i=g.to;
   }
@@ -2499,7 +2502,7 @@ function compassData(analytics,t,lang){
 }
 
 /* ═══════════ COMPARE SEVERAL PLATFORM FILES ═══════════ */
-const CompareFiles=({analytics,t,onError})=>{
+const CompareFiles=({analytics,t,lang,onError})=>{
   const [sets,setSets]=useState([]);
   const [busy,setBusy]=useState(false);
   const canvasRef=useRef(null), chartRef=useRef(null);
@@ -2556,7 +2559,7 @@ const CompareFiles=({analytics,t,onError})=>{
               <tbody>{all.map((x,k)=>(
                 <tr key={k}>
                   <td style={{...td,fontWeight:700,color:COLORS[k%COLORS.length]}}>{x.label}</td>
-                  <td style={td}>{(x.a.classes||[]).map(c=>c.name).join('، ')}</td>
+                  <td style={td}>{(x.a.classes||[]).map(c=>c.name).join(listSep(lang))}</td>
                   <td style={td}>{x.a.totalStudents}</td>
                   <td style={{...td,fontWeight:800}}>{(x.a.average||0).toFixed(1)}</td>
                   {distPct(x.a).map((v,i)=><td key={i} style={{...td,background:'#'+bandSoft(B,i)}}>{v}%</td>)}
@@ -2679,7 +2682,7 @@ const bloomColor=(s)=>{
 };
 
 const PartList=({parts,sep=' + '})=><span>{parts.map((x,i)=><React.Fragment key={i}>{i?sep:''}<bdi>{x}</bdi></React.Fragment>)}</span>;
-const PartsEditor=({groups,mode,setMode,t,nCols})=>{
+const PartsEditor=({groups,mode,setMode,t,lang,nCols})=>{
   const setAll=(v)=>{const m={};groups.forEach(g=>m[g.key]=v);setMode(m);};
   const btn=(on)=>({padding:'6px 12px',borderRadius:'10px',border:'2px solid '+(on?'#0d9488':'#e5e7eb'),background:on?'#0d9488':'white',
     color:on?'white':'#374151',fontWeight:700,fontSize:'.82rem',cursor:'pointer',fontFamily:'Cairo,sans-serif'});
@@ -2696,7 +2699,7 @@ const PartsEditor=({groups,mode,setMode,t,nCols})=>{
           <div key={g.key} style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:'8px',background:'white',borderRadius:'12px',padding:'8px 12px',border:'1px solid #e5e7eb'}}>
             <div>
               <div style={{fontWeight:800,color:'#1e3a5f'}}>{t.partsQ.replace('%1',g.base)}{g.section?<span style={{fontWeight:600,color:'#94a3b8',fontSize:'.8rem'}}> · {g.section}</span>:null}</div>
-              <div style={{fontSize:'.8rem',color:'#64748b'}}>{(()=>{const [a,b]=t.partsInfo.split('%1');return <>{a}<PartList parts={g.parts} sep="، "/>{b.replace('%2',g.max)}</>;})()}</div>
+              <div style={{fontSize:'.8rem',color:'#64748b'}}>{(()=>{const [a,b]=t.partsInfo.split('%1');return <>{a}<PartList parts={g.parts} sep={listSep(lang)}/>{b.replace('%2',g.max)}</>;})()}</div>
             </div>
             <div style={{display:'flex',gap:'6px'}}>
               <button type="button" style={btn(!each)} onClick={()=>setMode({...mode,[g.key]:'question'})}>{t.partsOne}</button>
@@ -2819,7 +2822,7 @@ async function doExportDocx(data){
     P({}),
     mh('3. '+t.distSection),
     mp(t.totalStudents+': '+data.analytics.totalStudents+'   •   '+t.avgLabel+': '+data.analytics.average.toFixed(1)),
-    ...B.map((b,i)=>mb(`${b.name} (${bandRangeLabel(B,i)}): ${data.analytics.counts[i]}`)),
+    ...B.map((b,i)=>mb(`${b.name} (${bandRangeLabel(B,i,lang)}): ${data.analytics.counts[i]}`)),
     P({}),
     mh('4. '+t.timeframe,'7c3aed'),
     mb(t.workPeriod+': '+(data.plan.period||t.notSet)),
@@ -3061,7 +3064,7 @@ const App=()=>{
       const B=analytics.bands;
       chartRef.current=new Chart(canvasRef.current.getContext('2d'),{
         type:'doughnut',
-        data:{labels:B.map((b,i)=>`${b.name} (${bandRangeLabel(B,i)})`),datasets:[{data:analytics.counts,backgroundColor:B.map((b,i)=>bandColor(B,i)),hoverOffset:8}]},
+        data:{labels:B.map((b,i)=>`${b.name} (${bandRangeLabel(B,i,lang)})`),datasets:[{data:analytics.counts,backgroundColor:B.map((b,i)=>bandColor(B,i)),hoverOffset:8}]},
         options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{font:{size:11,family:'Cairo'},padding:12}}}}
       });
     }
@@ -3077,7 +3080,7 @@ const App=()=>{
 
   const generateExcel=async()=>{
     const parsed=parseExamReply(tableRaw);
-    const data=parsed?applyPartMode(parsed,partMode):null;
+    const data=parsed?applyPartMode(parsed,partMode,lang||'ar'):null;
     if(!data){
       const msg = t.badTable + '\n\n' + (
         t.badTableHelp ||
@@ -3135,7 +3138,7 @@ const App=()=>{
 
   const examQ=React.useMemo(()=>parseExamReply(tableRaw)||[],[tableRaw]);
   const examGroups=deriveGroups(examQ);
-  const finalQ=examQ.length?applyPartMode(examQ,partMode):parsedQ;
+  const finalQ=examQ.length?applyPartMode(examQ,partMode,lang||'ar'):parsedQ;
   const promptText=subject?(PROMPTS[subject]?.[lang]||PROMPTS[subject]?.ar):'';
 
   /* ═══ SPLASH ═══ */
@@ -3324,7 +3327,7 @@ const App=()=>{
                   style={{width:"100%",padding:"14px 16px",borderRadius:"14px",border:"2px solid #e5e7eb",outline:"none",fontFamily:"monospace",fontSize:".95rem",background:"#f9fafb",direction:"auto",textAlign:"start"}} dir="auto"/>
               </div>
               {parsedQ.length>0&&tableRaw&&<div style={{color:'#15803d',fontWeight:700,fontSize:'.9rem'}}>{t.parsedOk.replace('%1',parsedQ.length).replace('%2',parsedQ.reduce((a,q)=>a+q.max,0))}</div>}
-              {examGroups.length>0&&<PartsEditor groups={examGroups} mode={partMode} setMode={setPartMode} t={t} nCols={finalQ.length}/>}
+              {examGroups.length>0&&<PartsEditor lang={lang} groups={examGroups} mode={partMode} setMode={setPartMode} t={t} nCols={finalQ.length}/>}
               {finalQ.length>0&&<TablePreview data={finalQ} t={t} lang={lang}/>}
               <ClassEditor classes={classList} setClasses={setClasses} lang={lang||'ar'} t={t} grade={teacher.grade} nStudents={nStudents} setNStudents={setNStudents}/>
               <BandEditor bands={bands} setBands={setBands} lang={lang||'ar'} t={t}/>
@@ -3361,7 +3364,7 @@ const App=()=>{
                       <tbody className="divide-y">
                         {analytics.bands.map((b,i)=>(
                           <tr key={i} style={{background:'#'+bandSoft(analytics.bands,i)}}>
-                            <td className="py-2 font-bold" style={{color:bandColor(analytics.bands,i)}}>{b.name}<div style={{fontSize:'.72rem',fontWeight:600,opacity:.8}}>{bandRangeLabel(analytics.bands,i)}</div></td>
+                            <td className="py-2 font-bold" style={{color:bandColor(analytics.bands,i)}}>{b.name}<div style={{fontSize:'.72rem',fontWeight:600,opacity:.8}}>{bandRangeLabel(analytics.bands,i,lang)}</div></td>
                             <td className="py-2 font-bold">{analytics.counts[i]}</td>
                             <td className="py-2 font-semibold" style={{color:bandColor(analytics.bands,i)}}>{analytics.totalStudents?((analytics.counts[i]/analytics.totalStudents)*100).toFixed(1):0}%</td>
                           </tr>
@@ -3385,7 +3388,7 @@ const App=()=>{
                   🔄 {t.compareBtn}
                 </button>
               </div>
-              {showCompare&&<CompareFiles analytics={analytics} t={t} onError={setModalMsg}/>}
+              {showCompare&&<CompareFiles analytics={analytics} t={t} lang={lang} onError={setModalMsg}/>}
               {!showPlan&&(
                 <div className="bg-white border-2 border-dashed border-gray-200 rounded-2xl p-6 space-y-4 no-print">
                   <h3 style={{fontSize:"1.4rem",fontWeight:800,color:"#1e3a5f",marginBottom:"4px"}}>{t.interventionTitle}</h3>
@@ -3438,7 +3441,7 @@ const App=()=>{
                   <section>
                     <h3 style={{fontSize:'1.05rem',fontWeight:700,color:'#1d4ed8',borderBottom:'2px solid #dbeafe',paddingBottom:'6px',marginBottom:'10px'}}>3. {t.distSection}</h3>
                     <ul style={{listStyle:'none',display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'.88rem'}}>
-                      {[['📊 '+t.totalStudents,analytics.totalStudents,'#374151'],...analytics.bands.map((b,k)=>[`● ${b.name} (${bandRangeLabel(analytics.bands,k)})`,analytics.counts[k],bandColor(analytics.bands,k)]),['📈 '+t.avgLabel,analytics.average.toFixed(1),'#374151']].map(([lbl,val,c])=>(
+                      {[['📊 '+t.totalStudents,analytics.totalStudents,'#374151'],...analytics.bands.map((b,k)=>[`● ${b.name} (${bandRangeLabel(analytics.bands,k,lang)})`,analytics.counts[k],bandColor(analytics.bands,k)]),['📈 '+t.avgLabel,analytics.average.toFixed(1),'#374151']].map(([lbl,val,c])=>(
                         <li key={lbl} style={{background:'#f9fafb',borderRadius:'10px',padding:'8px 12px',color:c}}><strong>{lbl}:</strong> {val}</li>
                       ))}
                     </ul>
